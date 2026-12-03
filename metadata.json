@@ -1,0 +1,6 @@
+{
+  "name": "CareerOS PROOF",
+  "description": "Don't Just Claim Skills. Prove Them. An AI-powered career readiness and skill proof platform for first-year engineering students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
