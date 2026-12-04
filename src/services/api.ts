@@ -1,6 +1,7 @@
 import type {
   AgentMessage,
   AIEvaluation,
+  CareerDiscoveryResult,
   MissionDifficulty,
   NextBestMove,
   ProjectArtifact,
@@ -8,6 +9,7 @@ import type {
   SkillGapAnalysis,
   SkillTruthSummary,
   StudentProfile,
+  WeeklyActionItem,
 } from '../types/career';
 
 async function postJson<T>(url: string, payload: unknown): Promise<T> {
@@ -35,11 +37,19 @@ async function postJson<T>(url: string, payload: unknown): Promise<T> {
   return data as T;
 }
 
+export async function discoverCareers(params: {
+  profile: StudentProfile;
+  skillTruth: SkillTruthSummary;
+}): Promise<CareerDiscoveryResult> {
+  return postJson<CareerDiscoveryResult>('/api/discover-careers', params);
+}
+
 export async function analyzeSkillGaps(params: {
   profile: StudentProfile;
   skillTruth: SkillTruthSummary;
   completedMissions: ProofMission[];
   projects: ProjectArtifact[];
+  completedRoadmapMilestones: string[];
 }): Promise<SkillGapAnalysis> {
   return postJson<SkillGapAnalysis>('/api/analyze-gaps', params);
 }
@@ -68,6 +78,7 @@ export async function fetchNextBestMove(params: {
   gapAnalysis: SkillGapAnalysis | null;
   completedMissions: ProofMission[];
   projects: ProjectArtifact[];
+  completedRoadmapMilestones: string[];
 }): Promise<NextBestMove> {
   return postJson<NextBestMove>('/api/agent/next-move', params);
 }
@@ -81,6 +92,7 @@ export interface AgentChatResponse {
     difficulty: MissionDifficulty;
     whyUseful: string;
   };
+  weeklyActionPlan?: WeeklyActionItem[];
 }
 
 export async function sendAgentMessage(params: {
@@ -91,6 +103,7 @@ export async function sendAgentMessage(params: {
   gapAnalysis: SkillGapAnalysis | null;
   completedMissions: ProofMission[];
   projects: ProjectArtifact[];
+  completedRoadmapMilestones: string[];
 }): Promise<AgentChatResponse> {
   return postJson<AgentChatResponse>('/api/agent/chat', params);
 }

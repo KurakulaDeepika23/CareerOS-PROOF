@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bot,
+  Calendar,
   Compass,
   FlaskConical,
+  Info,
   Loader2,
   RefreshCw,
   Send,
@@ -19,11 +21,13 @@ import type {
   SkillTruthSummary,
   StudentProfile,
 } from '../types/career';
+import { computeRoadmapProgress } from '../utils/careerHelpers';
 
 interface CareerAgentViewProps {
   profile: StudentProfile;
   truthSummary: SkillTruthSummary;
   gapAnalysis: SkillGapAnalysis | null;
+  completedRoadmapMilestones: string[];
   missions: ProofMission[];
   projects: ProjectArtifact[];
   nextBestMove: NextBestMove | null;
@@ -41,6 +45,7 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
   profile,
   truthSummary,
   gapAnalysis,
+  completedRoadmapMilestones,
   missions,
   projects,
   nextBestMove,
@@ -61,12 +66,16 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
   }, [messages.length, sendingMessage]);
 
   const completedCount = missions.filter((m) => m.status === 'completed').length;
+  const roadmapProgress = computeRoadmapProgress(
+    gapAnalysis?.personalRoadmap,
+    completedRoadmapMilestones
+  );
 
   const starterPrompts = [
+    'Build my personalized weekly action plan for this week',
     `What are my biggest skill gaps right now for ${profile.targetCareer || 'my target career'}?`,
     'Which claimed skill should I prove first with a practical project?',
-    'How can I turn my coursework into verifiable evidence for first-year internships?',
-    'Given what I have already completed, what is my next best move?',
+    'Given my roadmap progress and completed missions, what is my next best move?',
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -81,10 +90,10 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-white">AI Career Agent</h1>
+          <h1 className="font-display text-2xl font-bold text-white">Personal AI Career Agent</h1>
           <p className="mt-1 text-sm text-slate-400">
             Grounded in your live Skill Truth Engine ({truthSummary.claimed.length} claimed ·{' '}
-            {truthSummary.demonstrated.length} demonstrated · {truthSummary.projectBacked.length} project-backed) and adapts after every submission.
+            {truthSummary.demonstrated.length} demonstrated · {truthSummary.projectBacked.length} project-backed), career goals, and roadmap progress.
           </p>
         </div>
 
@@ -101,7 +110,10 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
       </div>
 
       {error && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-950/30 p-4 text-sm text-rose-200">
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-950/30 p-4 text-sm text-rose-200"
+        >
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
           <span>{error}</span>
         </div>
@@ -131,7 +143,7 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
             </div>
 
             {loadingNextMove ? (
-              <div className="space-y-2.5 animate-pulse">
+              <div className="space-y-2.5 animate-pulse" aria-busy="true">
                 <div className="h-4 w-3/4 rounded bg-slate-800" />
                 <div className="h-3 w-full rounded bg-slate-800/80" />
                 <div className="h-3 w-5/6 rounded bg-slate-800/80" />
@@ -167,7 +179,7 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
             ) : (
               <div className="space-y-3">
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Compute your Next Best Move to get a live recommendation tailored to your current evidence.
+                  Compute your Next Best Move to get a live recommendation tailored to your current evidence and roadmap progress.
                 </p>
                 <button
                   type="button"
@@ -189,6 +201,14 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
                 <dd className="text-slate-200 font-medium text-right">{profile.targetCareer || 'Not set'}</dd>
               </div>
               <div className="flex justify-between gap-2">
+                <dt className="text-slate-400">Strengths</dt>
+                <dd className="text-slate-200 text-right">
+                  {profile.strengths && profile.strengths.length > 0
+                    ? profile.strengths.slice(0, 2).join(', ')
+                    : 'Not added'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
                 <dt className="text-slate-400">Claimed Skills</dt>
                 <dd className="font-mono text-slate-200 tabular-nums">{truthSummary.claimed.length}</dd>
               </div>
@@ -205,18 +225,30 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
                 <dd className="font-mono text-violet-300 tabular-nums">{projects.length}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-slate-400">Gap Report</dt>
-                <dd className="text-slate-200">
-                  {gapAnalysis ? `${gapAnalysis.missingSkills.length} gaps mapped` : 'Not run yet'}
+                <dt className="text-slate-400">Roadmap Progress</dt>
+                <dd className="font-mono text-emerald-300 tabular-nums">
+                  {roadmapProgress.totalCount > 0
+                    ? `${roadmapProgress.completedCount}/${roadmapProgress.totalCount} (${roadmapProgress.percentage}%)`
+                    : 'Run Gap Analysis'}
                 </dd>
               </div>
             </dl>
+            {profile.goals && (
+              <div className="pt-2 border-t border-slate-800/70 text-xs">
+                <div className="font-semibold text-slate-300 mb-1">Career Goal</div>
+                <p className="text-slate-400 leading-relaxed line-clamp-3">{profile.goals}</p>
+              </div>
+            )}
           </section>
         </div>
 
         {/* Right: Interactive Conversation */}
         <div className="xl:col-span-8 flex flex-col rounded-xl bg-[#0D1528] border border-slate-800/90 min-h-[540px] max-h-[72vh]">
-          <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          <div
+            aria-live="polite"
+            aria-relevant="additions"
+            className="flex-1 overflow-y-auto p-5 space-y-5"
+          >
             {messages.length === 0 ? (
               <div className="py-8 space-y-6">
                 <div className="flex items-start gap-3">
@@ -228,7 +260,7 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
                       Ask your CareerOS PROOF Agent
                     </div>
                     <p className="text-sm text-slate-400 max-w-xl leading-relaxed">
-                      I read your saved profile, Skill Truth Engine evidence, completed missions, and projects before answering—so my advice updates as soon as you prove a new skill.
+                      I read your saved profile, strengths, goals, roadmap milestones, Skill Truth Engine evidence, and completed builds—and can generate a concrete weekly action plan whenever you ask.
                     </p>
                   </div>
                 </div>
@@ -254,7 +286,7 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
                   className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[88%] rounded-xl p-4 space-y-3 ${
+                    className={`max-w-[90%] rounded-xl p-4 space-y-3 ${
                       msg.role === 'user'
                         ? 'bg-blue-600 text-white'
                         : 'bg-[#080E1C] border border-slate-800 text-slate-200'
@@ -265,9 +297,43 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
                     {msg.role === 'assistant' &&
                       msg.identifiedGaps &&
                       msg.identifiedGaps.length > 0 && (
-                        <div className="pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+                        <div className="pt-2 border-t border-slate-800/80 text-xs text-slate-300">
                           <span className="font-semibold text-amber-300">Gaps Noted: </span>
                           {msg.identifiedGaps.join(' · ')}
+                        </div>
+                      )}
+
+                    {msg.role === 'assistant' &&
+                      msg.weeklyActionPlan &&
+                      msg.weeklyActionPlan.length > 0 && (
+                        <div className="rounded-lg bg-[#0D1528] border border-blue-500/30 p-3.5 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-300">
+                              <Calendar className="h-3.5 w-3.5" />
+                              Personalized Weekly Action Plan
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                              <Info className="h-3 w-3 text-blue-400" />
+                              AI Study Plan
+                            </span>
+                          </div>
+                          <div className="divide-y divide-slate-800/70">
+                            {msg.weeklyActionPlan.map((step, i) => (
+                              <div key={i} className="py-2 first:pt-0 last:pb-0 space-y-1 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-mono font-semibold text-violet-300">
+                                    {step.dayOrWindow}
+                                  </span>
+                                  <span className="text-slate-400">{step.focusArea}</span>
+                                </div>
+                                <p className="text-slate-200 leading-relaxed">{step.task}</p>
+                                <p className="text-slate-400">
+                                  <span className="font-semibold text-slate-300">Output: </span>
+                                  {step.expectedOutput}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
 
@@ -306,7 +372,7 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
               <div className="flex justify-start">
                 <div className="inline-flex items-center gap-2 rounded-xl bg-[#080E1C] border border-slate-800 px-4 py-3 text-xs text-slate-300">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-400" />
-                  Evaluating your Skill Truth Engine & crafting recommendation...
+                  Evaluating your Skill Truth Engine, roadmap &amp; crafting plan...
                 </div>
               </div>
             )}
@@ -317,12 +383,16 @@ export const CareerAgentView: React.FC<CareerAgentViewProps> = ({
             onSubmit={handleSubmit}
             className="p-4 border-t border-slate-800/80 flex items-center gap-3 bg-[#0A1020] rounded-b-xl"
           >
+            <label htmlFor="agent-chat-input" className="sr-only">
+              Ask your AI Career Agent a question or request a weekly action plan
+            </label>
             <input
+              id="agent-chat-input"
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about your skill gaps, next project, or internship readiness..."
-              className="flex-1 rounded-lg border border-slate-700/90 bg-[#080E1C] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              placeholder="Ask about your skill gaps, weekly plan, or internship readiness..."
+              className="flex-1 rounded-lg border border-slate-700/90 bg-[#080E1C] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 focus:border-blue-500"
             />
             <button
               type="submit"

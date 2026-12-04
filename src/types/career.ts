@@ -16,9 +16,27 @@ export interface StudentProfile {
   academicYear: string;
   targetCareer: string;
   interests: string[];
+  strengths: string[];
+  goals: string;
   claimedSkills: string[];
   avatarUrl?: string;
   updatedAt: string;
+}
+
+export interface CareerRecommendation {
+  title: string;
+  fitLevel: 'Strong Match' | 'Good Match' | 'Emerging Fit';
+  whyItFits: string;
+  keySkillsRequired: string[];
+  recommendedQualification: string;
+  firstYearAction: string;
+}
+
+export interface CareerDiscoveryResult {
+  summary: string;
+  recommendations: CareerRecommendation[];
+  disclaimer: string;
+  generatedAt: string;
 }
 
 export interface RequiredCoreSkill {
@@ -45,12 +63,41 @@ export interface RoadmapPhase {
   actionItem: string;
 }
 
+export interface RoadmapMilestone {
+  id: string;
+  phase: string;
+  title: string;
+  skillsToLearn: string[];
+  qualificationOrCredential: string;
+  deliverable: string;
+  timeframe: string;
+}
+
+export interface PersonalCareerRoadmap {
+  shortTermGoals: string[];
+  longTermGoals: string[];
+  recommendedQualifications: string[];
+  milestones: RoadmapMilestone[];
+}
+
+export interface LearningRecommendation {
+  title: string;
+  resourceType: 'Course' | 'Learning Resource' | 'Practical Project';
+  targetSkill: string;
+  formatOrProvider: string;
+  whyRecommended: string;
+  estimatedTime: string;
+}
+
 export interface SkillGapAnalysis {
   readinessSummary: string;
   targetRoleOverview: string;
   requiredCoreSkills: RequiredCoreSkill[];
   missingSkills: MissingSkillGap[];
   nextLearningRoadmap: RoadmapPhase[];
+  personalRoadmap?: PersonalCareerRoadmap;
+  learningRecommendations?: LearningRecommendation[];
+  recommendationDisclaimer?: string;
   analyzedAt: string;
 }
 
@@ -118,6 +165,13 @@ export interface NextBestMove {
   generatedAt: string;
 }
 
+export interface WeeklyActionItem {
+  dayOrWindow: string;
+  focusArea: string;
+  task: string;
+  expectedOutput: string;
+}
+
 export interface AgentMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -129,6 +183,7 @@ export interface AgentMessage {
     difficulty: MissionDifficulty;
     whyUseful: string;
   };
+  weeklyActionPlan?: WeeklyActionItem[];
   timestamp: string;
 }
 
@@ -152,7 +207,9 @@ export interface SkillTruthSummary {
 export interface CareerOSState {
   isSampleMode: boolean;
   profile: StudentProfile;
+  careerDiscovery: CareerDiscoveryResult | null;
   gapAnalysis: SkillGapAnalysis | null;
+  completedRoadmapMilestones: string[];
   missions: ProofMission[];
   projects: ProjectArtifact[];
   nextBestMove: NextBestMove | null;

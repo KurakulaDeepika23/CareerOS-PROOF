@@ -129,6 +129,16 @@ export const SkillPassportView: React.FC<SkillPassportViewProps> = ({
                   Interests: {profile.interests.join(' · ')}
                 </div>
               )}
+              {profile.strengths && profile.strengths.length > 0 && (
+                <div className="text-xs text-slate-400">
+                  Strengths: {profile.strengths.join(' · ')}
+                </div>
+              )}
+              {profile.goals && (
+                <div className="text-xs text-slate-300 pt-0.5 max-w-2xl">
+                  Goal: {profile.goals}
+                </div>
+              )}
             </div>
           </div>
 
@@ -161,7 +171,14 @@ export const SkillPassportView: React.FC<SkillPassportViewProps> = ({
                 {truthSummary.demonstrated.length} / {totalUniqueSkills} ({provenRatio}%)
               </span>
             </div>
-            <div className="h-2 w-full rounded-sm bg-slate-800 overflow-hidden">
+            <div
+              role="progressbar"
+              aria-valuenow={provenRatio}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Demonstrated verification rate"
+              className="h-2 w-full rounded-sm bg-slate-800 overflow-hidden"
+            >
               <div className="h-full bg-blue-500 transition-all" style={{ width: `${provenRatio}%` }} />
             </div>
           </div>
@@ -173,7 +190,14 @@ export const SkillPassportView: React.FC<SkillPassportViewProps> = ({
                 {truthSummary.projectBacked.length} / {totalUniqueSkills} ({projectRatio}%)
               </span>
             </div>
-            <div className="h-2 w-full rounded-sm bg-slate-800 overflow-hidden">
+            <div
+              role="progressbar"
+              aria-valuenow={projectRatio}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Project-backed skill rate"
+              className="h-2 w-full rounded-sm bg-slate-800 overflow-hidden"
+            >
               <div className="h-full bg-violet-500 transition-all" style={{ width: `${projectRatio}%` }} />
             </div>
           </div>
@@ -304,14 +328,14 @@ export const SkillPassportView: React.FC<SkillPassportViewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-slate-800/80">
               <div>
                 <h3 className="font-display text-sm font-semibold text-slate-200">Claimed Skills</h3>
-                <p className="text-xs text-slate-500">Entered in profile · Unverified</p>
+                <p className="text-xs text-slate-400">Entered in profile · Unverified</p>
               </div>
               <span className="font-mono text-sm font-bold text-slate-300 tabular-nums">
                 {truthSummary.claimed.length}
               </span>
             </div>
             {truthSummary.claimed.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4">No claimed skills listed yet.</p>
+              <p className="text-xs text-slate-400 py-4">No claimed skills listed yet.</p>
             ) : (
               <ul className="space-y-2">
                 {truthSummary.claimed.map((skill) => {

@@ -228,7 +228,7 @@ export const JourneyOverview: React.FC<JourneyOverviewProps> = ({
                       Active
                     </span>
                   ) : (
-                    <span className="text-slate-500 font-medium">Pending</span>
+                    <span className="text-slate-400 font-medium">Pending</span>
                   )}
                 </div>
                 <h3 className="font-display text-base font-semibold text-white">
@@ -286,7 +286,10 @@ export const JourneyOverview: React.FC<JourneyOverviewProps> = ({
         </div>
 
         {nextMoveError && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-950/30 p-3.5 text-sm text-rose-200">
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-950/30 p-3.5 text-sm text-rose-200"
+          >
             <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
             <span>{nextMoveError}</span>
           </div>

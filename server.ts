@@ -35,7 +35,7 @@ function createGeminiClient() {
   });
 }
 
-function parseErrorCodeAndMessage(err: unknown): { code?: number; statusText?: string; rawMessage: string } {
+export function parseErrorCodeAndMessage(err: unknown): { code?: number; statusText?: string; rawMessage: string } {
   const raw = err instanceof Error ? err.message : String(err);
   const errObj = err as { status?: number; code?: number } | null;
   let code = typeof errObj?.status === 'number' ? errObj.status : typeof errObj?.code === 'number' ? errObj.code : undefined;
@@ -58,7 +58,7 @@ function parseErrorCodeAndMessage(err: unknown): { code?: number; statusText?: s
   return { code, statusText, rawMessage };
 }
 
-function isRetryableTransientError(err: unknown): boolean {
+export function isRetryableTransientError(err: unknown): boolean {
   const { code, statusText, rawMessage } = parseErrorCodeAndMessage(err);
   const combined = `${code ?? ''} ${statusText ?? ''} ${rawMessage}`.toUpperCase();
   return (
@@ -76,7 +76,7 @@ function isRetryableTransientError(err: unknown): boolean {
   );
 }
 
-function extractErrorDetails(err: unknown): { status: number; message: string } {
+export function extractErrorDetails(err: unknown): { status: number; message: string } {
   const { code, statusText, rawMessage } = parseErrorCodeAndMessage(err);
   const upper = `${code ?? ''} ${statusText ?? ''} ${rawMessage}`.toUpperCase();
 
@@ -144,7 +144,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, model: string): Promise
   });
 }
 
-async function callGeminiWithRetry<T>(
+export async function callGeminiWithRetry<T>(
   runForModel: (model: string) => Promise<T>,
   retriesPerModel = 1
 ): Promise<T> {
@@ -200,10 +200,100 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, model: PRIMARY_GEMINI_MODEL, fallbackModels: FALLBACK_GEMINI_MODELS });
 });
 
-// 1. AI Skill Gap Analyzer
+// 0. AI Career Discovery
+app.post('/api/discover-careers', async (req, res) => {
+  try {
+    const { profile, skillTruth } = req.body ?? {};
+    if (!profile || (!profile.degree && (!profile.interests || profile.interests.length === 0))) {
+      res.status(400).json({
+        error: 'Please provide your degree or at least one interest or strength to discover career paths.',
+      });
+      return;
+    }
+
+    const ai = createGeminiClient();
+
+    const prompt = `Recommend 4 personalized engineering/technology career paths tailored to this student.
+
+STUDENT PROFILE:
+- Education: ${profile.degree || 'Engineering Undergraduate'} (${profile.academicYear || 'Year 1'})
+- Interests: ${(profile.interests || []).join(', ') || 'None specified'}
+- Strengths: ${(profile.strengths || []).join(', ') || 'None specified'}
+- Career Goals: ${profile.goals || 'Become job-ready early in university'}
+- Current Target Career: ${profile.targetCareer || 'Exploring options'}
+- Claimed Skills: ${(skillTruth?.claimed || profile.claimedSkills || []).join(', ') || 'None'}
+- Demonstrated Skills: ${(skillTruth?.demonstrated || []).join(', ') || 'None'}
+- Project-Backed Skills: ${(skillTruth?.projectBacked || []).join(', ') || 'None'}
+
+Rules:
+1. Tailor recommendations specifically to their education level (${profile.academicYear || 'Year 1'}), strengths, interests, skills, and career goals.
+2. Provide 3 to 4 distinct, realistic career paths with concrete reasons why each fits, key skills required, a relevant starter qualification/certification or coursework milestone, and one practical first-year action.
+3. Keep recommendations honest and clearly advisory.`;
+
+    const response = await callGeminiWithRetry((model) =>
+      ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'You are an engineering career discovery advisor. Return strict JSON matching the schema.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING },
+              recommendations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    fitLevel: {
+                      type: Type.STRING,
+                      enum: ['Strong Match', 'Good Match', 'Emerging Fit'],
+                    },
+                    whyItFits: { type: Type.STRING },
+                    keySkillsRequired: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                    },
+                    recommendedQualification: { type: Type.STRING },
+                    firstYearAction: { type: Type.STRING },
+                  },
+                  required: [
+                    'title',
+                    'fitLevel',
+                    'whyItFits',
+                    'keySkillsRequired',
+                    'recommendedQualification',
+                    'firstYearAction',
+                  ],
+                },
+              },
+            },
+            required: ['summary', 'recommendations'],
+          },
+        },
+      })
+    );
+
+    const parsed = JSON.parse((response.text ?? '{}').trim());
+    res.json({
+      ...parsed,
+      disclaimer:
+        'AI-Generated Career Recommendations — Exploratory guidance based on your profile. Validate paths against verified job listings and academic advisors.',
+      generatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    const { status, message } = extractErrorDetails(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// 1. AI Skill Gap Analyzer, Personal Career Roadmap & Learning/Project Recommendations
 app.post('/api/analyze-gaps', async (req, res) => {
   try {
-    const { profile, skillTruth, completedMissions, projects } = req.body ?? {};
+    const { profile, skillTruth, completedMissions, projects, completedRoadmapMilestones } = req.body ?? {};
     if (!profile || !profile.targetCareer) {
       res.status(400).json({ error: 'Student profile and target career are required.' });
       return;
@@ -211,13 +301,15 @@ app.post('/api/analyze-gaps', async (req, res) => {
 
     const ai = createGeminiClient();
 
-    const prompt = `Analyze the career readiness of this engineering student and identify their exact skill gaps for their target career.
+    const prompt = `Analyze the career readiness of this engineering student, identify skill gaps, build a step-by-step Personal Career Roadmap, and recommend relevant learning resources and practical projects.
 
 STUDENT PROFILE:
 - Name: ${profile.name || 'Student'}
 - Degree: ${profile.degree || 'Engineering'}
 - Academic Year: ${profile.academicYear || 'Year 1'}
 - Interests: ${(profile.interests || []).join(', ') || 'None specified'}
+- Strengths: ${(profile.strengths || []).join(', ') || 'None specified'}
+- Career Goals: ${profile.goals || 'Become job-ready for internships and entry-level roles'}
 - Target Career: ${profile.targetCareer}
 
 SKILL TRUTH ENGINE LEDGER:
@@ -227,13 +319,20 @@ SKILL TRUTH ENGINE LEDGER:
 
 COMPLETED MISSIONS COUNT: ${(completedMissions || []).length}
 SUBMITTED PROJECTS COUNT: ${(projects || []).length}
+COMPLETED ROADMAP MILESTONES: ${(completedRoadmapMilestones || []).length}
 
 Rules:
 1. Tailor expectations realistically for a ${profile.academicYear || 'Year 1'} engineering student preparing early to become job-ready for "${profile.targetCareer}".
 2. Do NOT treat "Claimed" skills as verified. Highlight where a skill is only claimed vs actually missing vs demonstrated/project-backed.
-3. Provide 6 to 8 core target career skills in requiredCoreSkills, each accurately mapped to its current truth status: "missing", "claimed_only", "demonstrated", or "project_backed".
-4. Provide 4 to 6 actionable missing or unverified skills in missingSkills with clear explanations of why each matters and concrete next learning steps.
-5. Keep all prose crisp, practical, and encouraging without hype.`;
+3. Provide 6 to 8 core target career skills in requiredCoreSkills mapped to: "missing", "claimed_only", "demonstrated", or "project_backed".
+4. Provide 4 to 6 actionable missing or unverified skills in missingSkills.
+5. In personalRoadmap, provide:
+   - 2 to 3 shortTermGoals (next 1–3 months)
+   - 2 to 3 longTermGoals (6–18 months)
+   - 2 to 3 recommendedQualifications (relevant foundational coursework, vendor/cloud certifications, or verifiable credentials)
+   - 4 to 6 sequential step-by-step milestones with stable unique ids (e.g., "milestone-1", "milestone-2"), phase, title, skillsToLearn, qualificationOrCredential, deliverable, and timeframe.
+6. In learningRecommendations, provide 5 to 6 concrete recommendations covering Courses, Learning Resources (official docs/books), and Practical Projects aligned directly with their target career and missing/unproven skills.
+7. Keep all prose crisp, practical, and clearly advisory.`;
 
     const response = await callGeminiWithRetry((model) =>
       ai.models.generateContent({
@@ -307,6 +406,81 @@ Rules:
                   required: ['phase', 'focus', 'actionItem'],
                 },
               },
+              personalRoadmap: {
+                type: Type.OBJECT,
+                properties: {
+                  shortTermGoals: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                  longTermGoals: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                  recommendedQualifications: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                  milestones: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        phase: { type: Type.STRING },
+                        title: { type: Type.STRING },
+                        skillsToLearn: {
+                          type: Type.ARRAY,
+                          items: { type: Type.STRING },
+                        },
+                        qualificationOrCredential: { type: Type.STRING },
+                        deliverable: { type: Type.STRING },
+                        timeframe: { type: Type.STRING },
+                      },
+                      required: [
+                        'id',
+                        'phase',
+                        'title',
+                        'skillsToLearn',
+                        'qualificationOrCredential',
+                        'deliverable',
+                        'timeframe',
+                      ],
+                    },
+                  },
+                },
+                required: [
+                  'shortTermGoals',
+                  'longTermGoals',
+                  'recommendedQualifications',
+                  'milestones',
+                ],
+              },
+              learningRecommendations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    resourceType: {
+                      type: Type.STRING,
+                      enum: ['Course', 'Learning Resource', 'Practical Project'],
+                    },
+                    targetSkill: { type: Type.STRING },
+                    formatOrProvider: { type: Type.STRING },
+                    whyRecommended: { type: Type.STRING },
+                    estimatedTime: { type: Type.STRING },
+                  },
+                  required: [
+                    'title',
+                    'resourceType',
+                    'targetSkill',
+                    'formatOrProvider',
+                    'whyRecommended',
+                    'estimatedTime',
+                  ],
+                },
+              },
             },
             required: [
               'readinessSummary',
@@ -314,6 +488,8 @@ Rules:
               'requiredCoreSkills',
               'missingSkills',
               'nextLearningRoadmap',
+              'personalRoadmap',
+              'learningRecommendations',
             ],
           },
         },
@@ -323,6 +499,8 @@ Rules:
     const parsed = JSON.parse((response.text ?? '{}').trim());
     res.json({
       ...parsed,
+      recommendationDisclaimer:
+        'AI-Suggested Roadmap & Learning Recommendations — Verify course availability and official qualification requirements directly with providers.',
       analyzedAt: new Date().toISOString(),
     });
   } catch (err) {
@@ -535,27 +713,34 @@ Evaluation Rules:
 // 4. AI Career Agent - Adaptive Next Best Move Brief
 app.post('/api/agent/next-move', async (req, res) => {
   try {
-    const { profile, skillTruth, gapAnalysis, completedMissions, projects } = req.body ?? {};
+    const { profile, skillTruth, gapAnalysis, completedMissions, projects, completedRoadmapMilestones } = req.body ?? {};
     if (!profile || !profile.targetCareer) {
       res.status(400).json({ error: 'Student profile is required.' });
       return;
     }
 
     const ai = createGeminiClient();
+    const totalMilestones = gapAnalysis?.personalRoadmap?.milestones?.length ?? 0;
+    const completedMilestoneCount = Array.isArray(completedRoadmapMilestones)
+      ? completedRoadmapMilestones.length
+      : 0;
 
-    const prompt = `Determine the single highest-leverage Next Best Move for this student right now, adapting to all their latest evidence.
+    const prompt = `Determine the single highest-leverage Next Best Move for this student right now, adapting to all their latest evidence and roadmap progress.
 
 PROFILE:
 - Name: ${profile.name}
 - Degree & Year: ${profile.degree} (${profile.academicYear})
 - Target Career: ${profile.targetCareer}
 - Interests: ${(profile.interests || []).join(', ') || 'None'}
+- Strengths: ${(profile.strengths || []).join(', ') || 'None specified'}
+- Career Goals: ${profile.goals || 'Become job-ready'}
 
 SKILL TRUTH ENGINE:
 - Claimed Only (unverified): ${(skillTruth?.claimed || []).join(', ') || 'None'}
 - Demonstrated (mission-verified): ${(skillTruth?.demonstrated || []).join(', ') || 'None'}
 - Project-Backed (portfolio-verified): ${(skillTruth?.projectBacked || []).join(', ') || 'None'}
 
+ROADMAP PROGRESS: ${completedMilestoneCount} of ${totalMilestones} milestones completed
 LATEST GAP SUMMARY: ${gapAnalysis?.readinessSummary || 'Not yet analyzed'}
 TOP IDENTIFIED GAPS: ${(gapAnalysis?.missingSkills || []).slice(0, 4).map((g: { skill: string }) => g.skill).join(', ') || 'None listed yet'}
 
@@ -565,7 +750,7 @@ ${(completedMissions || []).map((m: { title: string; targetSkills?: string[] }) 
 PROJECT PORTFOLIO (${(projects || []).length}):
 ${(projects || []).map((p: { title: string; skills?: string[] }) => `- ${p.title} (${(p.skills || []).join(', ')})`).join('\n') || 'None yet'}
 
-Respond with a clear, personalized Next Best Move recommendation including the exact skill to prove next, a suggested Proof Mission focus, why this move matters specifically given what they have ALREADY proven vs claimed, and 2 immediate action steps.`;
+Respond with a clear, personalized Next Best Move recommendation including the exact skill to prove next, a suggested Proof Mission focus, why this move matters specifically given what they have ALREADY proven vs claimed and their career goals, and 2 immediate action steps.`;
 
     const response = await callGeminiWithRetry((model) =>
       ai.models.generateContent({
@@ -573,7 +758,7 @@ Respond with a clear, personalized Next Best Move recommendation including the e
         contents: prompt,
         config: {
           systemInstruction:
-            'You are the CareerOS PROOF Career Agent. Always reference the student actual evidence state and adapt when new missions or projects are completed. Return strict JSON.',
+            'You are the CareerOS PROOF Career Agent. Always reference the student actual evidence state, goals, and roadmap progress. Return strict JSON.',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -614,25 +799,44 @@ Respond with a clear, personalized Next Best Move recommendation including the e
   }
 });
 
-// 5. AI Career Agent - Interactive Conversation
+// 5. AI Career Agent - Interactive Conversation & Weekly Action Plans
 app.post('/api/agent/chat', async (req, res) => {
   try {
-    const { message, history, profile, skillTruth, gapAnalysis, completedMissions, projects } = req.body ?? {};
+    const {
+      message,
+      history,
+      profile,
+      skillTruth,
+      gapAnalysis,
+      completedMissions,
+      projects,
+      completedRoadmapMilestones,
+    } = req.body ?? {};
     if (!message || !String(message).trim()) {
       res.status(400).json({ error: 'Message is required.' });
       return;
     }
 
     const ai = createGeminiClient();
+    const totalMilestones = gapAnalysis?.personalRoadmap?.milestones?.length ?? 0;
+    const completedMilestoneIds = Array.isArray(completedRoadmapMilestones)
+      ? completedRoadmapMilestones
+      : [];
+    const nextPendingMilestone = (gapAnalysis?.personalRoadmap?.milestones ?? []).find(
+      (m: { id: string; title: string }) => !completedMilestoneIds.includes(m.id)
+    );
 
     const contextSummary = `LIVE STUDENT STATE (ALWAYS USE THIS TO ADAPT YOUR ADVICE):
 - Name: ${profile?.name || 'Student'}
 - Degree: ${profile?.degree || 'Engineering'} (${profile?.academicYear || 'Year 1'})
 - Target Career: ${profile?.targetCareer || 'Software Engineering'}
 - Interests: ${(profile?.interests || []).join(', ') || 'None'}
+- Strengths: ${(profile?.strengths || []).join(', ') || 'None specified'}
+- Career Goals: ${profile?.goals || 'Become job-ready early'}
 - Claimed Skills (NOT yet proven): ${(skillTruth?.claimed || []).join(', ') || 'None'}
 - Demonstrated Skills (passed practical Proof Missions): ${(skillTruth?.demonstrated || []).join(', ') || 'None'}
 - Project-Backed Skills (verified with project artifacts): ${(skillTruth?.projectBacked || []).join(', ') || 'None'}
+- Roadmap Progress: ${completedMilestoneIds.length} of ${totalMilestones} milestones completed${nextPendingMilestone ? ` (Next milestone: ${nextPendingMilestone.title})` : ''}
 - Known Skill Gaps: ${(gapAnalysis?.missingSkills || []).map((g: { skill: string; priority: string }) => `${g.skill} (${g.priority})`).join(', ') || 'Run Skill Gap Analyzer for full list'}
 - Completed Missions (${(completedMissions || []).length}): ${(completedMissions || []).map((m: { title: string; verdict?: string }) => `${m.title}${m.verdict ? ` [${m.verdict}]` : ''}`).join('; ') || 'None yet'}
 - Project Portfolio (${(projects || []).length}): ${(projects || []).map((p: { title: string; skills?: string[] }) => `${p.title} (${(p.skills || []).join(', ')})`).join('; ') || 'None yet'}`;
@@ -651,22 +855,22 @@ app.post('/api/agent/chat', async (req, res) => {
         model,
         contents: fullPrompt,
         config: {
-          systemInstruction: `You are the CareerOS PROOF Career Agent mentoring a first-year engineering student.
+          systemInstruction: `You are the CareerOS PROOF Career Agent mentoring an engineering student.
 ${contextSummary}
 
 Guidelines:
-- Answer the student's question directly using their real profile, target career, and Skill Truth Engine state.
+- Answer the student's question directly using their real profile, strengths, career goals, roadmap progress, and Skill Truth Engine state. Never give generic chatbot boilerplate.
 - Explicitly distinguish between Claimed skills vs Demonstrated vs Project-Backed skills.
-- Identify relevant current skill gaps and recommend a concrete next practical mission when helpful, explaining WHY it helps them move toward ${profile?.targetCareer || 'their target role'}.
-- Keep your response structured, practical, concise (under 220 words unless they ask for depth), and never claim to issue official certifications.
-- Return strict JSON with your reply and an optional suggested mission launch action.`,
+- Recommend the single best next action, explain WHY it is recommended for their goal (${profile?.targetCareer || 'their target role'}), and include a concrete 3-to-4-step weeklyActionPlan tailored to this week.
+- Keep your reply practical, specific, and never claim to issue official certifications or verified job offers.
+- Return strict JSON matching the schema.`,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               reply: {
                 type: Type.STRING,
-                description: 'Clear, personalized response to the student.',
+                description: 'Clear, personalized response grounded in student profile, goals, and evidence.',
               },
               identifiedGaps: {
                 type: Type.ARRAY,
@@ -682,8 +886,21 @@ Guidelines:
                 },
                 required: ['skill', 'title', 'difficulty', 'whyUseful'],
               },
+              weeklyActionPlan: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    dayOrWindow: { type: Type.STRING },
+                    focusArea: { type: Type.STRING },
+                    task: { type: Type.STRING },
+                    expectedOutput: { type: Type.STRING },
+                  },
+                  required: ['dayOrWindow', 'focusArea', 'task', 'expectedOutput'],
+                },
+              },
             },
-            required: ['reply', 'identifiedGaps', 'recommendedNextMission'],
+            required: ['reply', 'identifiedGaps', 'recommendedNextMission', 'weeklyActionPlan'],
           },
         },
       })
@@ -725,4 +942,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (process.env.CAREEROS_TEST_MODE !== '1') {
+  startServer();
+}

@@ -126,7 +126,7 @@ export const ProofMissionsView: React.FC<ProofMissionsViewProps> = ({
                   ? `e.g., ${suggestedSkills[0]}`
                   : 'e.g., REST APIs, Git Branching, Python CLI, SQL Joins'
               }
-              className="w-full rounded-lg border border-slate-700/90 bg-[#080E1C] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700/90 bg-[#080E1C] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 focus:border-blue-500"
             />
             <datalist id="suggested-skills-list">
               {suggestedSkills.map((s) => (
@@ -136,17 +136,24 @@ export const ProofMissionsView: React.FC<ProofMissionsViewProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-300">Difficulty</span>
-            <div className="inline-flex rounded-lg bg-[#080E1C] border border-slate-800 p-1">
+            <span id="difficulty-group-label" className="block text-xs font-semibold text-slate-300">
+              Difficulty
+            </span>
+            <div
+              role="group"
+              aria-labelledby="difficulty-group-label"
+              className="inline-flex rounded-lg bg-[#080E1C] border border-slate-800 p-1"
+            >
               {DIFFICULTIES.map((level) => (
                 <button
                   key={level}
                   type="button"
+                  aria-pressed={difficulty === level}
                   onClick={() => setDifficulty(level)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                     difficulty === level
                       ? 'bg-blue-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   {level}
@@ -191,7 +198,10 @@ export const ProofMissionsView: React.FC<ProofMissionsViewProps> = ({
       </form>
 
       {(missionError || localError) && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-950/30 p-4 text-sm text-rose-200">
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-950/30 p-4 text-sm text-rose-200"
+        >
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
           <span>{localError || missionError}</span>
         </div>
@@ -349,7 +359,7 @@ export const ProofMissionsView: React.FC<ProofMissionsViewProps> = ({
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder="Describe what you built, technical choices you made, edge cases tested, and how your work satisfies the evaluation criteria..."
-                      className="w-full rounded-lg border border-slate-700/90 bg-[#080E1C] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                      className="w-full rounded-lg border border-slate-700/90 bg-[#080E1C] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 focus:border-blue-500"
                     />
                   </div>
 
@@ -363,7 +373,7 @@ export const ProofMissionsView: React.FC<ProofMissionsViewProps> = ({
                       value={projectLink}
                       onChange={(e) => setProjectLink(e.target.value)}
                       placeholder="https://github.com/username/project-repo"
-                      className="w-full rounded-lg border border-slate-700/90 bg-[#080E1C] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                      className="w-full rounded-lg border border-slate-700/90 bg-[#080E1C] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 focus:border-blue-500"
                     />
                   </div>
 

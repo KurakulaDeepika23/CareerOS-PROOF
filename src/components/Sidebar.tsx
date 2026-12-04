@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Award,
   Bot,
@@ -48,6 +48,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onCloseMobile();
   };
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseMobile();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen, onCloseMobile]);
+
   const content = (
     <div className="flex h-full flex-col bg-[#0B1120] border-r border-slate-800/80 text-slate-200">
       {/* Brand Header */}
@@ -85,15 +96,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               key={item.id}
               type="button"
               onClick={() => handleSelect(item.id)}
+              aria-current={isActive ? 'page' : undefined}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                 isActive
                   ? 'bg-blue-600/15 text-white border border-blue-500/30'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50 border border-transparent'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/50 border border-transparent'
               }`}
             >
               <Icon
                 className={`h-4 w-4 shrink-0 ${
-                  isActive ? 'text-blue-400' : 'text-slate-500'
+                  isActive ? 'text-blue-400' : 'text-slate-400'
                 }`}
               />
               <span className="truncate">{item.label}</span>
@@ -177,7 +189,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Mobile slide-over */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          id="mobile-sidebar-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+          className="fixed inset-0 z-50 lg:hidden flex"
+        >
           <div
             className="fixed inset-0 bg-black/70 backdrop-blur-xs"
             onClick={onCloseMobile}

@@ -20,6 +20,9 @@ export function createSampleCareerState(): CareerOSState {
       academicYear: 'Year 1 (First-Year Undergraduate)',
       targetCareer: 'Full-Stack Software Engineer',
       interests: ['Web Architecture', 'Developer Tools', 'APIs & Automation'],
+      strengths: ['Structured Problem Solving', 'Fast Prototyping', 'Clear Technical Notes'],
+      goals:
+        'Build 3 verified web engineering projects during my first year and become ready for a summer software engineering internship.',
       claimedSkills: [
         'HTML & CSS',
         'Python Basics',
@@ -31,7 +34,9 @@ export function createSampleCareerState(): CareerOSState {
       avatarUrl: SAMPLE_AVATAR_PATH,
       updatedAt: '2026-11-28T09:30:00.000Z',
     },
+    careerDiscovery: null,
     gapAnalysis: null,
+    completedRoadmapMilestones: [],
     missions: [
       {
         id: 'sample-mission-1',
@@ -123,10 +128,14 @@ export function createBlankCareerState(): CareerOSState {
       academicYear: 'Year 1 (First-Year Undergraduate)',
       targetCareer: 'Full-Stack Software Engineer',
       interests: [],
+      strengths: [],
+      goals: '',
       claimedSkills: [],
       updatedAt: new Date().toISOString(),
     },
+    careerDiscovery: null,
     gapAnalysis: null,
+    completedRoadmapMilestones: [],
     missions: [],
     projects: [],
     nextBestMove: null,

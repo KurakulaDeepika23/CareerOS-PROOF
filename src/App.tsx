@@ -10,6 +10,7 @@ import { SkillPassportView } from './components/SkillPassportView';
 import { createBlankCareerState, createSampleCareerState } from './data/sampleStudent';
 import {
   analyzeSkillGaps,
+  discoverCareers,
   evaluateMissionEvidence,
   fetchNextBestMove,
   generateProofMission,
@@ -23,6 +24,7 @@ import type {
   ProofMission,
   StudentProfile,
 } from './types/career';
+import { normalizeCareerOSState } from './utils/careerHelpers';
 import { computeSkillTruthSummary } from './utils/truthEngine';
 
 const STORAGE_KEY = 'careeros_proof_state_v1';
@@ -40,9 +42,9 @@ function loadInitialState(): CareerOSState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as CareerOSState;
-      if (parsed && parsed.profile) {
-        return parsed;
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === 'object' && (parsed as Partial<CareerOSState>).profile) {
+        return normalizeCareerOSState(parsed);
       }
     }
   } catch {
@@ -60,6 +62,9 @@ export default function App() {
   );
 
   // Loading & error states
+  const [discoveringCareers, setDiscoveringCareers] = useState(false);
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+
   const [analyzingGaps, setAnalyzingGaps] = useState(false);
   const [gapsError, setGapsError] = useState<string | null>(null);
 
@@ -97,6 +102,7 @@ export default function App() {
     const sample = createSampleCareerState();
     setState(sample);
     setSelectedMissionId(sample.missions[0]?.id ?? null);
+    setDiscoveryError(null);
     setGapsError(null);
     setMissionError(null);
     setNextMoveError(null);
@@ -108,6 +114,7 @@ export default function App() {
     setState(blank);
     setSelectedMissionId(null);
     setActiveTab('profile');
+    setDiscoveryError(null);
     setGapsError(null);
     setMissionError(null);
     setNextMoveError(null);
@@ -122,6 +129,67 @@ export default function App() {
     }));
   };
 
+  const handleDiscoverCareers = async (overrideProfile?: StudentProfile) => {
+    const targetProfile = overrideProfile ?? state.profile;
+    setDiscoveringCareers(true);
+    setDiscoveryError(null);
+    try {
+      const truthForProfile = overrideProfile
+        ? computeSkillTruthSummary(overrideProfile, state.missions, state.projects)
+        : truthSummary;
+      const discovery = await discoverCareers({
+        profile: targetProfile,
+        skillTruth: truthForProfile,
+      });
+      setState((prev) => ({
+        ...prev,
+        careerDiscovery: discovery,
+      }));
+    } catch (err) {
+      setDiscoveryError(
+        err instanceof Error ? err.message : 'Failed to generate personalized career recommendations.'
+      );
+    } finally {
+      setDiscoveringCareers(false);
+    }
+  };
+
+  const handleSelectDiscoveredCareer = (careerTitle: string) => {
+    setState((prev) => {
+      const changed = prev.profile.targetCareer.trim() !== careerTitle.trim();
+      return {
+        ...prev,
+        isSampleMode: false,
+        profile: {
+          ...prev.profile,
+          targetCareer: careerTitle,
+          updatedAt: new Date().toISOString(),
+        },
+        ...(changed
+          ? {
+              gapAnalysis: null,
+              completedRoadmapMilestones: [],
+              nextBestMove: null,
+            }
+          : {}),
+      };
+    });
+  };
+
+  const handleToggleRoadmapMilestone = (milestoneId: string) => {
+    setState((prev) => {
+      const exists = prev.completedRoadmapMilestones.includes(milestoneId);
+      const nextCompleted = exists
+        ? prev.completedRoadmapMilestones.filter((id) => id !== milestoneId)
+        : [...prev.completedRoadmapMilestones, milestoneId];
+      return {
+        ...prev,
+        isSampleMode: false,
+        completedRoadmapMilestones: nextCompleted,
+      };
+    });
+  };
+
   const handleRunGapAnalysis = async () => {
     setAnalyzingGaps(true);
     setGapsError(null);
@@ -131,6 +199,7 @@ export default function App() {
         skillTruth: truthSummary,
         completedMissions,
         projects: state.projects,
+        completedRoadmapMilestones: state.completedRoadmapMilestones,
       });
       setState((prev) => ({
         ...prev,
@@ -193,6 +262,7 @@ export default function App() {
         gapAnalysis: targetState.gapAnalysis,
         completedMissions: completed,
         projects: targetState.projects,
+        completedRoadmapMilestones: targetState.completedRoadmapMilestones,
       });
       setState((prev) => ({
         ...prev,
@@ -331,6 +401,7 @@ export default function App() {
         gapAnalysis: state.gapAnalysis,
         completedMissions,
         projects: state.projects,
+        completedRoadmapMilestones: state.completedRoadmapMilestones,
       });
 
       const assistantMsg = {
@@ -339,6 +410,7 @@ export default function App() {
         content: res.reply,
         identifiedGaps: res.identifiedGaps,
         recommendedNextMission: res.recommendedNextMission,
+        weeklyActionPlan: res.weeklyActionPlan,
         timestamp: new Date().toISOString(),
       };
       setState((prev) => ({
@@ -354,6 +426,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-[#070B14] text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-blue-600 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
+
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -373,6 +452,8 @@ export default function App() {
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-sidebar-drawer"
               className="lg:hidden rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:text-white"
             >
               <Menu className="h-4 w-4" />
@@ -414,7 +495,7 @@ export default function App() {
         )}
 
         {/* Main Content Viewport */}
-        <main className="flex-1 px-5 lg:px-8 py-6 lg:py-8 max-w-7xl w-full mx-auto">
+        <main id="main-content" tabIndex={-1} className="flex-1 px-5 lg:px-8 py-6 lg:py-8 max-w-7xl w-full mx-auto focus:outline-none">
           {activeTab === 'overview' && (
             <JourneyOverview
               state={state}
@@ -431,7 +512,12 @@ export default function App() {
             <ProfileEditor
               profile={state.profile}
               truthSummary={truthSummary}
+              careerDiscovery={state.careerDiscovery}
+              discoveringCareers={discoveringCareers}
+              discoveryError={discoveryError}
               onSaveProfile={handleSaveProfile}
+              onDiscoverCareers={handleDiscoverCareers}
+              onSelectDiscoveredCareer={handleSelectDiscoveredCareer}
               onContinueToGaps={() => setActiveTab('gaps')}
             />
           )}
@@ -441,9 +527,11 @@ export default function App() {
               profile={state.profile}
               truthSummary={truthSummary}
               gapAnalysis={state.gapAnalysis}
+              completedRoadmapMilestones={state.completedRoadmapMilestones}
               loading={analyzingGaps}
               error={gapsError}
               onRunAnalysis={() => void handleRunGapAnalysis()}
+              onToggleMilestone={handleToggleRoadmapMilestone}
               onGenerateMissionForSkill={(skill, diff) =>
                 void handleGenerateMission(skill, diff)
               }
@@ -485,6 +573,7 @@ export default function App() {
               profile={state.profile}
               truthSummary={truthSummary}
               gapAnalysis={state.gapAnalysis}
+              completedRoadmapMilestones={state.completedRoadmapMilestones}
               missions={state.missions}
               projects={state.projects}
               nextBestMove={state.nextBestMove}
